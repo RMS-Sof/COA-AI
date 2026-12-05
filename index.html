@@ -1,0 +1,652 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>COA to GPU Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap">
+<style>
+/* Layout: one workbench column. Header, scrollable tab bar, one active panel (controls card, then results). */
+:root{
+  --bg:#f4f7f9; --surface:#ffffff; --surface2:#e9eff3; --fg:#12202b; --muted:#53656f; --line:#d3dde4;
+  --accent:#0a6a8c; --accent-soft:#d9edf5; --on-accent:#ffffff;
+  --warn:#a84a12; --warn-soft:#f6ded0; --good:#1a7447; --good-soft:#d8eee2;
+  --cpu:#7a4db3;
+  --st-if:#dbe9f2; --st-id:#d3e6e0; --st-ex:#f1e4c0; --st-mem:#e5dbf0; --st-wb:#d4ebd8; --st-stall:#f6ded0;
+  --font-display:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d151b; --surface:#141f27; --surface2:#1b2a34; --fg:#e3ecf1; --muted:#97a9b4; --line:#2a3b47;
+    --accent:#4dbfe6; --accent-soft:#15374a; --on-accent:#06202b;
+    --warn:#f2985f; --warn-soft:#4a2b1b; --good:#5fcb92; --good-soft:#173c2a; --cpu:#b99af0;
+    --st-if:#1d3447; --st-id:#1b3a35; --st-ex:#46391b; --st-mem:#35294a; --st-wb:#1d3d29; --st-stall:#4a2b1b;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d151b; --surface:#141f27; --surface2:#1b2a34; --fg:#e3ecf1; --muted:#97a9b4; --line:#2a3b47;
+  --accent:#4dbfe6; --accent-soft:#15374a; --on-accent:#06202b;
+  --warn:#f2985f; --warn-soft:#4a2b1b; --good:#5fcb92; --good-soft:#173c2a; --cpu:#b99af0;
+  --st-if:#1d3447; --st-id:#1b3a35; --st-ex:#46391b; --st-mem:#35294a; --st-wb:#1d3d29; --st-stall:#4a2b1b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg); font:15px/1.55 var(--font-body);
+  padding-block:20px 48px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap{max-width:980px;margin:0 auto}
+.eyebrow{font:500 12px/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+h1{font:600 clamp(28px,5vw,40px)/1.1 var(--font-display);margin:0 0 10px;text-wrap:balance}
+.lede{max-width:65ch;color:var(--muted);margin:0 0 22px}
+h2{font:600 22px/1.2 var(--font-display);margin:0 0 6px;text-wrap:balance}
+h3{font:600 13px/1.3 var(--font-body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+p{margin:0 0 10px}
+.intro{max-width:70ch;color:var(--muted);margin-bottom:16px}
+code,.mono{font-family:var(--font-mono);font-size:.92em}
+
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:22px}
+.tab{
+  flex:none;font:500 14px var(--font-body);color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;
+  padding:10px 14px;cursor:pointer;margin-bottom:-1px;
+}
+.tab:hover{color:var(--fg)}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 16px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field>span,.field>label{font-size:12px;color:var(--muted);font-weight:500}
+select,input[type=number],textarea{
+  font:14px var(--font-body);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 8px;width:100%;min-width:0;
+}
+textarea{font-family:var(--font-mono);font-size:13px;line-height:1.5;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.check{flex-direction:row;align-items:center;gap:8px}
+.check input{width:16px;height:16px;accent-color:var(--accent)}
+.check label{font-size:14px;color:var(--fg)}
+.out{font:500 13px var(--font-mono);color:var(--fg)}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.stat{border-left:3px solid var(--line);padding:2px 0 2px 10px}
+.stat b{display:block;font:500 20px/1.2 var(--font-mono)}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.hl{border-left-color:var(--accent)}
+.stat.bad{border-left-color:var(--warn)}
+.note{background:var(--accent-soft);border-radius:4px;padding:10px 12px;font-size:14px;margin:14px 0 0;max-width:80ch}
+.note.warn{background:var(--warn-soft)}
+.fine{font-size:12.5px;color:var(--muted);max-width:80ch}
+
+.scroll{overflow-x:auto}
+table.pipe{border-collapse:separate;border-spacing:2px;font:12px var(--font-mono)}
+table.pipe th{font-weight:500;color:var(--muted);text-align:center;padding:2px 0;min-width:30px}
+table.pipe td.ins{white-space:nowrap;padding-right:12px;text-align:left;position:sticky;left:0;background:var(--surface);color:var(--fg)}
+table.pipe td.c{text-align:center;min-width:30px;height:24px;border-radius:3px;color:var(--fg)}
+td.if{background:var(--st-if)} td.id{background:var(--st-id)} td.ex{background:var(--st-ex)}
+td.mem{background:var(--st-mem)} td.wb{background:var(--st-wb)} td.stall{background:var(--st-stall);color:var(--warn)!important}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin:10px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+
+.brow{margin-bottom:12px}
+.brow .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;font-size:13px}
+.brow .top b{font-weight:600}
+.brow .top .mono{color:var(--muted)}
+.track{height:12px;background:var(--surface2);border-radius:3px;margin-top:4px;position:relative;overflow:hidden}
+.fill{height:100%;background:var(--warn);border-radius:3px}
+.brow.best .fill{background:var(--good)}
+.floor{position:absolute;top:0;bottom:0;width:2px;background:var(--fg);opacity:.7}
+
+.lanes{display:grid;grid-template-columns:repeat(32,1fr);gap:2px;margin:4px 0 10px}
+.lanes i{height:16px;border-radius:2px;background:var(--surface2)}
+.lanes i.on{background:var(--accent)}
+.lanes.skip{opacity:.45}
+.threads{display:grid;grid-template-columns:repeat(16,1fr);gap:3px;margin:8px 0 12px}
+.threads span{height:30px;border-radius:3px;display:flex;align-items:center;justify-content:center;font:500 10px var(--font-mono);color:#10202b}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.split>.card{min-width:0}
+
+.devgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:16px}
+.devgrid fieldset{border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin:0;min-width:0}
+.devgrid legend{font:600 13px var(--font-body);padding:0 6px}
+.devgrid .controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.swatch{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+svg.chart{width:100%;height:auto;display:block}
+svg.chart text{font:11px var(--font-mono);fill:var(--muted)}
+svg.chart text.dev{font-weight:500}
+table.data{border-collapse:collapse;width:100%;font-size:13px;min-width:560px}
+table.data th{font-weight:500;color:var(--muted);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px}
+table.data td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--font-mono)}
+table.data th:first-child,table.data td:first-child{text-align:left;font-family:var(--font-body)}
+table.data tr.sel td{background:var(--accent-soft)}
+.tag{display:block;font:11px var(--font-body);color:var(--muted)}
+.tag.mem{color:var(--warn)} .tag.cmp{color:var(--good)}
+
+fieldset.q{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:12px 14px;margin:0 0 12px;min-width:0}
+fieldset.q legend{font-weight:600;padding:0 6px;max-width:100%}
+.opt{display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:14px}
+.opt input{margin-top:4px;accent-color:var(--accent)}
+.opt.right{color:var(--good);font-weight:600}
+.opt.wrong{color:var(--warn)}
+.exp{font-size:13.5px;color:var(--muted);margin:8px 0 0;max-width:75ch}
+button.btn{font:500 14px var(--font-body);background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:8px 14px;cursor:pointer}
+.score{font:500 15px var(--font-mono);margin:0 0 14px}
+</style>
+
+<div class="wrap">
+<header>
+  <p class="eyebrow">Computer organization and architecture · DNN systems</p>
+  <h1>COA to GPU Lab</h1>
+  <p class="lede">Four executable models connect classical architecture to the performance of deep-learning workloads: pipeline hazards, the memory hierarchy, SIMT execution and the roofline.</p>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Modules">
+  <button class="tab" role="tab" id="tab-pipeline" aria-controls="panel-pipeline">Pipeline hazards</button>
+  <button class="tab" role="tab" id="tab-cache" aria-controls="panel-cache">Cache and loop order</button>
+  <button class="tab" role="tab" id="tab-simt" aria-controls="panel-simt">Warp execution</button>
+  <button class="tab" role="tab" id="tab-roofline" aria-controls="panel-roofline">Roofline</button>
+  <button class="tab" role="tab" id="tab-check" aria-controls="panel-check">Self-check</button>
+</nav>
+
+<!-- PIPELINE -->
+<section role="tabpanel" id="panel-pipeline" aria-labelledby="tab-pipeline" hidden>
+  <h2>Five-stage pipeline: RAW hazards and forwarding</h2>
+  <p class="intro">An in-order IF-ID-EX-MEM-WB pipeline has an ideal CPI of 1. Read-after-write dependences add stalls unless results are forwarded. Reordering instructions removes the load-use stall, which is the same latency-hiding idea that GEMM micro-kernels apply by software pipelining.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="field"><label for="pipe-preset">Program</label>
+        <select id="pipe-preset">
+          <option value="indep">Independent ALU operations</option>
+          <option value="chain">ALU dependency chain</option>
+          <option value="load" selected>Load-use hazard</option>
+          <option value="sched">Load-use, compiler-scheduled</option>
+        </select></div>
+      <div class="field check"><input type="checkbox" id="pipe-fwd" checked><label for="pipe-fwd">Forwarding (bypass) paths</label></div>
+    </div>
+    <div class="field" style="margin-top:14px"><label for="pipe-src">Instructions (one per line: add rd, rs, rt · lw rd, off(rs) · sw rt, off(rs) · max 16)</label>
+      <textarea id="pipe-src" rows="6" spellcheck="false"></textarea></div>
+  </div>
+  <div class="stats" id="pipe-stats"></div>
+  <div class="card">
+    <div class="scroll" id="pipe-table"></div>
+    <div class="legend">
+      <span><i style="background:var(--st-if)"></i>IF</span><span><i style="background:var(--st-id)"></i>ID</span>
+      <span><i style="background:var(--st-ex)"></i>EX</span><span><i style="background:var(--st-mem)"></i>MEM</span>
+      <span><i style="background:var(--st-wb)"></i>WB</span><span><i style="background:var(--st-stall)"></i>stalled (held in stage)</span>
+    </div>
+  </div>
+  <p class="note" id="pipe-note"></p>
+  <p class="fine">Model: register file written in the first half-cycle and read in the second, so ID may overlap the producer's WB. Store data is needed at EX (a simplification). Branches and structural hazards are not modelled.</p>
+</section>
+
+<!-- CACHE -->
+<section role="tabpanel" id="panel-cache" aria-labelledby="tab-cache" hidden>
+  <h2>Cache behaviour of C = A·B</h2>
+  <p class="intro">The same 2N³ FLOPs, four loop schedules. Only the order of memory references changes. Simulation: float32, row-major, LRU, write-allocate; the read-modify-write of C[i][j] counts as one reference. The black tick on each bar marks the compulsory-miss floor.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="field"><label for="c-size">Cache size</label><select id="c-size">
+        <option value="1024">1 KB</option><option value="2048">2 KB</option><option value="4096">4 KB</option>
+        <option value="8192" selected>8 KB</option><option value="16384">16 KB</option><option value="32768">32 KB</option></select></div>
+      <div class="field"><label for="c-block">Block size</label><select id="c-block">
+        <option value="16">16 B</option><option value="32">32 B</option><option value="64" selected>64 B</option></select></div>
+      <div class="field"><label for="c-ways">Associativity</label><select id="c-ways">
+        <option value="1" selected>Direct-mapped</option><option value="2">2-way</option><option value="4">4-way</option><option value="8">8-way</option></select></div>
+      <div class="field"><label for="c-n">Matrix size N</label><select id="c-n">
+        <option value="32">32</option><option value="48">48</option><option value="64" selected>64</option></select></div>
+      <div class="field"><label for="c-tile">Tile size T (blocked variant)</label><select id="c-tile">
+        <option value="4">4</option><option value="8" selected>8</option><option value="16">16</option></select></div>
+      <div class="field"><label for="c-hit">Hit time (cycles)</label><input type="number" id="c-hit" value="1" min="1" max="20"></div>
+      <div class="field"><label for="c-pen">Miss penalty (cycles)</label><input type="number" id="c-pen" value="100" min="1" max="1000"></div>
+    </div>
+  </div>
+  <h3>Results</h3>
+  <div class="card" id="c-results"></div>
+  <p class="note" id="c-note"></p>
+  <p class="fine">AMAT = hit time + miss rate × miss penalty. Blocking is the CPU analogue of staging tiles in GPU shared memory (see the Roofline tab).</p>
+</section>
+
+<!-- SIMT -->
+<section role="tabpanel" id="panel-simt" aria-labelledby="tab-simt" hidden>
+  <h2>Warp execution: coalescing and divergence</h2>
+  <p class="intro">A warp of 32 threads issues one instruction in lockstep. Two effects dominate kernel efficiency: how many memory transactions one warp-wide load generates, and how many control-flow paths the warp must serialise.</p>
+  <div class="split">
+    <div class="card">
+      <h3 style="margin-top:0">Global-memory coalescing</h3>
+      <div class="controls">
+        <div class="field"><label for="s-stride">Stride between threads (elements)</label><input type="range" id="s-stride" min="1" max="32" value="1"><span class="out" id="s-stride-o"></span></div>
+        <div class="field"><label for="s-off">Start offset (elements)</label><input type="range" id="s-off" min="0" max="31" value="0"><span class="out" id="s-off-o"></span></div>
+      </div>
+      <div class="threads" id="s-threads" aria-label="Thread to cache line mapping"></div>
+      <div class="stats" id="s-stats" style="margin-bottom:0"></div>
+      <p class="fine" style="margin-top:10px">Each thread loads one float32; 128 B lines. Stride 1 is a structure-of-arrays access. Stride k is one field of an array of k-element records. Each colour is one distinct line.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Branch divergence</h3>
+      <div class="controls">
+        <div class="field"><label for="d-p">Lanes taking path A (of 32)</label><input type="range" id="d-p" min="0" max="32" value="12"><span class="out" id="d-p-o"></span></div>
+        <div class="field"><label for="d-a">Path A cycles</label><input type="number" id="d-a" value="10" min="1" max="200"></div>
+        <div class="field"><label for="d-b">Path B cycles</label><input type="number" id="d-b" value="10" min="1" max="200"></div>
+      </div>
+      <div id="d-lanes" style="margin-top:12px"></div>
+      <div class="stats" id="d-stats" style="margin-bottom:0"></div>
+      <p class="fine" style="margin-top:10px">Inactive lanes are masked off and the two paths execute serially. A condition that is uniform across a warp (for example, a function of the warp index) costs nothing extra.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ROOFLINE -->
+<section role="tabpanel" id="panel-roofline" aria-labelledby="tab-roofline" hidden>
+  <h2>Roofline: why GPUs help some DNN kernels and not others</h2>
+  <p class="intro">Attainable performance = min(peak FLOP/s, arithmetic intensity × memory bandwidth). Device parameters below are illustrative orders of magnitude for a many-core CPU and an HBM-class GPU, and are editable. They are not vendor specifications.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="field"><label for="r-wl">Workload</label><select id="r-wl"></select></div>
+      <div class="field" id="r-pwrap"><label for="r-param" id="r-plabel">Parameter</label><input type="range" id="r-param"><span class="out" id="r-pout"></span></div>
+      <div class="field"><label for="r-prec">Precision</label><select id="r-prec">
+        <option value="fp32">FP32 (4 B per element)</option><option value="low" selected>FP16/BF16 (2 B, matrix engines)</option></select></div>
+    </div>
+    <div class="devgrid">
+      <fieldset><legend><span class="swatch" style="background:var(--cpu)"></span>CPU (server-class)</legend>
+        <div class="controls">
+          <div class="field"><label for="cpu-fp32">FP32 TFLOP/s</label><input type="number" id="cpu-fp32" value="2" min="0.01" step="any"></div>
+          <div class="field"><label for="cpu-low">FP16 TFLOP/s</label><input type="number" id="cpu-low" value="8" min="0.01" step="any"></div>
+          <div class="field"><label for="cpu-bw">Memory TB/s</label><input type="number" id="cpu-bw" value="0.4" min="0.01" step="any"></div>
+        </div></fieldset>
+      <fieldset><legend><span class="swatch" style="background:var(--accent)"></span>GPU (HBM-class)</legend>
+        <div class="controls">
+          <div class="field"><label for="gpu-fp32">FP32 TFLOP/s</label><input type="number" id="gpu-fp32" value="67" min="0.01" step="any"></div>
+          <div class="field"><label for="gpu-low">FP16 TFLOP/s</label><input type="number" id="gpu-low" value="989" min="0.01" step="any"></div>
+          <div class="field"><label for="gpu-bw">Memory TB/s</label><input type="number" id="gpu-bw" value="3.35" min="0.01" step="any"></div>
+        </div></fieldset>
+    </div>
+  </div>
+  <div class="stats" id="r-stats"></div>
+  <div class="card"><svg class="chart" id="r-chart" viewBox="0 0 640 380" role="img" aria-label="Log-log roofline plot for CPU and GPU with the selected workload marked"></svg></div>
+  <h3>All workloads at the current precision</h3>
+  <div class="card scroll" id="r-table"></div>
+  <p class="note" id="r-note"></p>
+  <p class="fine">Intensity models: element-wise 1 FLOP per read plus write; no-reuse GEMM 2 FLOP per two loaded elements; tiled GEMM T/b FLOP/byte (T×T tiles, C traffic ignored); ideal GEMM 2N/(3b); decode at batch B ≈ 2B/b because weights are streamed once per step (KV-cache traffic ignored).</p>
+</section>
+
+<!-- CHECK -->
+<section role="tabpanel" id="panel-check" aria-labelledby="tab-check" hidden>
+  <h2>Self-check</h2>
+  <p class="intro">Seven questions that follow from the models in the previous tabs. Answers are graded immediately.</p>
+  <p class="score" id="q-score"></p>
+  <div id="q-list"></div>
+  <button class="btn" id="q-reset" type="button">Reset</button>
+</section>
+</div>
+
+<script>
+/*PURE-START*/
+/* ---------- Pipeline ---------- */
+const isReg = t => /^\$?[a-z]+\d*$/i.test(t) && !/^\d+$/.test(t);
+function parseProg(text){
+  const norm = r => (r && isReg(r) && !/^\$?(r0|zero)$/i.test(r)) ? r.toLowerCase() : null;
+  return text.split('\n').map(s => s.trim()).filter(Boolean).slice(0,16).map(line => {
+    const t = line.split(/[\s,()]+/).filter(Boolean);
+    const op = (t[0] || '').toLowerCase();
+    let dest = null, src = [];
+    if (op === 'lw'){ dest = t[1]; src = [t[3]]; }
+    else if (op === 'sw'){ src = [t[1], t[3]]; }
+    else if (op === 'beq' || op === 'bne'){ src = [t[1], t[2]]; }
+    else { dest = t[1]; src = [t[2], t[3]]; }
+    return { text: line, op, load: op === 'lw', dest: norm(dest), src: src.map(norm).filter(Boolean) };
+  });
+}
+function schedule(prog, fwd){
+  const n = prog.length, ex = [3];
+  for (let i = 1; i < n; i++){
+    let e = ex[i-1] + 1;
+    for (const s of prog[i].src){
+      let p = -1;
+      for (let k = i - 1; k >= 0; k--){ if (prog[k].dest === s){ p = k; break; } }
+      if (p < 0) continue;
+      const need = fwd ? (prog[p].load ? ex[p] + 2 : ex[p] + 1) : ex[p] + 3;
+      if (need > e) e = need;
+    }
+    ex.push(e);
+  }
+  return { ex, cycles: ex[n-1] + 2 };
+}
+
+/* ---------- Cache ---------- */
+function simCache({size, block, ways, N, order, T}){
+  const sets = Math.max(1, Math.floor(size / (block * ways)));
+  const tags = new Int32Array(sets * ways).fill(-1);
+  const used = new Int32Array(sets * ways);
+  const seen = new Uint8Array(Math.ceil(3 * N * N * 4 / block) + 2);
+  let clock = 0, acc = 0, miss = 0, comp = 0;
+  const touch = addr => {
+    const blk = Math.floor(addr / block), base = (blk % sets) * ways;
+    acc++; clock++;
+    let victim = base, oldest = Infinity;
+    for (let w = 0; w < ways; w++){
+      const idx = base + w;
+      if (tags[idx] === blk){ used[idx] = clock; return; }
+      const u = tags[idx] === -1 ? -1 : used[idx];
+      if (u < oldest){ oldest = u; victim = idx; }
+    }
+    miss++;
+    if (!seen[blk]){ seen[blk] = 1; comp++; }
+    tags[victim] = blk; used[victim] = clock;
+  };
+  const bB = N * N * 4, bC = 2 * N * N * 4;
+  const mac = (i, j, k) => { touch((i * N + k) * 4); touch(bB + (k * N + j) * 4); touch(bC + (i * N + j) * 4); };
+  if (order === 'ijk'){ for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) mac(i, j, k); }
+  else if (order === 'ikj'){ for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) mac(i, j, k); }
+  else if (order === 'jki'){ for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) mac(i, j, k); }
+  else {
+    for (let ii = 0; ii < N; ii += T) for (let jj = 0; jj < N; jj += T) for (let kk = 0; kk < N; kk += T)
+      for (let i = ii; i < Math.min(N, ii + T); i++) for (let j = jj; j < Math.min(N, jj + T); j++) for (let k = kk; k < Math.min(N, kk + T); k++) mac(i, j, k);
+  }
+  return { acc, miss, comp };
+}
+
+/* ---------- SIMT ---------- */
+function coalesce(stride, offset){
+  const lines = [], order = new Map();
+  for (let t = 0; t < 32; t++){
+    const line = Math.floor((offset + t * stride) * 4 / 128);
+    if (!order.has(line)) order.set(line, order.size);
+    lines.push(order.get(line));
+  }
+  return { lines, count: order.size };
+}
+function divergence(p, a, b){
+  const time = p === 0 ? b : p === 32 ? a : a + b;
+  const util = (p * a + (32 - p) * b) / (32 * time);
+  return { time, util };
+}
+
+/* ---------- Roofline ---------- */
+const WL = [
+  { id:'relu',  name:'Element-wise (ReLU/GELU-like)', ai:(b)=>1/(2*b) },
+  { id:'norm',  name:'LayerNorm / softmax (~5 FLOP per element)', ai:(b)=>5/(2*b) },
+  { id:'naive', name:'GEMM kernel without data reuse', ai:(b)=>1/b },
+  { id:'tiled', name:'GEMM kernel, shared-memory tiles', param:{label:'Tile T', min:1, max:128, step:1, val:32, show:v=>'T = '+v}, ai:(b,v)=>v/b },
+  { id:'gemm',  name:'GEMM, ideal reuse (N×N×N)', param:{label:'log₂ N', min:6, max:14, step:1, val:12, show:v=>'N = '+Math.pow(2,v)}, ai:(b,v)=>2*Math.pow(2,v)/(3*b) },
+  { id:'decode',name:'LLM decode, batch B (weight-bound)', param:{label:'log₂ B', min:0, max:9, step:1, val:0, show:v=>'B = '+Math.pow(2,v)}, ai:(b,v)=>2*Math.pow(2,v)/b },
+];
+const attain = (peak, bw, ai) => Math.min(peak, ai * bw);
+/*PURE-END*/
+
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const fmt = n => n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n >= 1 ? n.toFixed(2) : Number(n.toPrecision(2)).toString();
+const stat = (v, l, cls = '') => `<div class="stat ${cls}"><b>${v}</b><span>${l}</span></div>`;
+
+/* ---------- Tabs ---------- */
+const TABS = ['pipeline', 'cache', 'simt', 'roofline', 'check'];
+function showTab(name){
+  if (!TABS.includes(name)) name = 'pipeline';
+  TABS.forEach(t => {
+    const b = $('#tab-' + t);
+    b.setAttribute('aria-selected', String(t === name));
+    b.tabIndex = t === name ? 0 : -1;
+    $('#panel-' + t).hidden = t !== name;
+  });
+}
+TABS.forEach(t => $('#tab-' + t).addEventListener('click', () => { location.hash = t; showTab(t); }));
+$('.tabs').addEventListener('keydown', e => {
+  const i = TABS.findIndex(t => $('#tab-' + t).getAttribute('aria-selected') === 'true');
+  let j = -1;
+  if (e.key === 'ArrowRight') j = (i + 1) % TABS.length;
+  if (e.key === 'ArrowLeft') j = (i + TABS.length - 1) % TABS.length;
+  if (j >= 0){ e.preventDefault(); location.hash = TABS[j]; showTab(TABS[j]); $('#tab-' + TABS[j]).focus(); }
+});
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+/* ---------- Pipeline UI ---------- */
+const PRESETS = {
+  indep: 'add r1, r2, r3\nsub r4, r5, r6\nand r7, r8, r9\nor r10, r11, r12',
+  chain: 'add r1, r2, r3\nsub r4, r1, r5\nand r6, r4, r1\nor r7, r6, r8',
+  load:  'lw r1, 0(r2)\nadd r3, r1, r4\nlw r5, 4(r2)\nadd r6, r5, r4\nsw r6, 8(r2)',
+  sched: 'lw r1, 0(r2)\nlw r5, 4(r2)\nadd r3, r1, r4\nadd r6, r5, r4\nsw r6, 8(r2)',
+};
+function renderPipe(){
+  const prog = parseProg($('#pipe-src').value), fwd = $('#pipe-fwd').checked;
+  if (!prog.length){ $('#pipe-table').innerHTML = '<p class="fine">Enter at least one instruction.</p>'; $('#pipe-stats').innerHTML = ''; $('#pipe-note').textContent = ''; return; }
+  const n = prog.length, { ex, cycles } = schedule(prog, fwd);
+  const other = schedule(prog, !fwd).cycles, ideal = n + 4;
+  const idS = [], ifS = [];
+  for (let i = 0; i < n; i++){ idS[i] = i === 0 ? 2 : ex[i-1]; ifS[i] = i === 0 ? 1 : idS[i-1]; }
+  let head = '<tr><th></th>';
+  for (let c = 1; c <= cycles; c++) head += `<th>${c}</th>`;
+  let rows = '';
+  for (let i = 0; i < n; i++){
+    let r = `<tr><td class="ins">${prog[i].text.replace(/</g, '&lt;')}</td>`;
+    for (let c = 1; c <= cycles; c++){
+      let cls = '', txt = '';
+      if (c >= ifS[i] && c <= idS[i] - 1){ if (c === ifS[i]){ cls = 'if'; txt = 'IF'; } else { cls = 'stall'; txt = '·'; } }
+      else if (c >= idS[i] && c <= ex[i] - 1){ if (c === idS[i]){ cls = 'id'; txt = 'ID'; } else { cls = 'stall'; txt = '·'; } }
+      else if (c === ex[i]){ cls = 'ex'; txt = 'EX'; }
+      else if (c === ex[i] + 1){ cls = 'mem'; txt = 'MEM'; }
+      else if (c === ex[i] + 2){ cls = 'wb'; txt = 'WB'; }
+      r += cls ? `<td class="c ${cls}">${txt}</td>` : '<td></td>';
+    }
+    rows += r + '</tr>';
+  }
+  $('#pipe-table').innerHTML = `<table class="pipe">${head}</tr>${rows}</table>`;
+  const stalls = cycles - ideal;
+  $('#pipe-stats').innerHTML =
+    stat(n, 'instructions') + stat(cycles, 'cycles', 'hl') + stat(stalls, 'stall cycles', stalls ? 'bad' : '') +
+    stat((cycles / n).toFixed(2), 'CPI') + stat(ideal, 'cycles with no stalls');
+  const note = $('#pipe-note');
+  note.className = 'note' + (stalls ? ' warn' : '');
+  const delta = fwd ? other - cycles : cycles - other;
+  note.textContent = stalls === 0
+    ? 'No stall cycles: the pipeline completes in n + 4 cycles, so CPI approaches 1 as n grows.'
+    : fwd
+      ? `${stalls} stall cycle(s) remain with forwarding. Only a load followed immediately by its consumer cannot be bypassed. Without forwarding the same code needs ${other} cycles (+${other - cycles}).`
+      : `${stalls} stall cycle(s). Enabling forwarding would reduce the run to ${other} cycles (−${cycles - other}).`;
+}
+$('#pipe-preset').addEventListener('change', () => { $('#pipe-src').value = PRESETS[$('#pipe-preset').value]; renderPipe(); });
+$('#pipe-fwd').addEventListener('change', renderPipe);
+$('#pipe-src').addEventListener('input', renderPipe);
+$('#pipe-src').value = PRESETS.load;
+
+/* ---------- Cache UI ---------- */
+const ORDERS = [
+  { id: 'ijk', label: 'i-j-k (naive)', why: 'B walked down a column' },
+  { id: 'ikj', label: 'i-k-j', why: 'unit stride on B and C' },
+  { id: 'jki', label: 'j-k-i', why: 'column walks on A and C' },
+  { id: 'tiled', label: 'tiled i-j-k', why: '' },
+];
+function renderCache(){
+  const cfg = {
+    size: +$('#c-size').value, block: +$('#c-block').value, ways: +$('#c-ways').value,
+    N: +$('#c-n').value, T: +$('#c-tile').value,
+  };
+  const hit = Math.max(1, +$('#c-hit').value || 1), pen = Math.max(1, +$('#c-pen').value || 100);
+  const res = ORDERS.map(o => {
+    const r = simCache({ ...cfg, order: o.id });
+    const mr = r.miss / r.acc;
+    return { ...o, ...r, mr, floor: r.comp / r.acc, amat: hit + mr * pen };
+  });
+  const maxMr = Math.max(...res.map(r => r.mr), 0.001);
+  const best = res.reduce((a, b) => (b.amat < a.amat ? b : a));
+  const naive = res[0];
+  $('#c-results').innerHTML = res.map(r => {
+    const label = r.id === 'tiled' ? `tiled i-j-k, T = ${cfg.T}` : r.label;
+    return `<div class="brow ${r === best ? 'best' : ''}">
+      <div class="top"><b>${label}</b><span class="mono">miss ${(r.mr * 100).toFixed(2)}% · AMAT ${r.amat.toFixed(2)} cycles · ${r.miss.toLocaleString()} of ${r.acc.toLocaleString()} refs</span></div>
+      <div class="track"><div class="fill" style="width:${(r.mr / maxMr * 100).toFixed(1)}%"></div><div class="floor" style="left:calc(${(r.floor / maxMr * 100).toFixed(2)}% - 1px)"></div></div>
+    </div>`;
+  }).join('');
+  const kb = (3 * cfg.N * cfg.N * 4 / 1024).toFixed(0);
+  const ratio = naive.amat / best.amat;
+  $('#c-note').textContent =
+    `Working set of A, B and C: ${kb} KB against a ${cfg.size / 1024} KB cache. Lowest AMAT: ${best.id === 'tiled' ? 'tiled i-j-k' : best.label}` +
+    (best === naive ? ' (the naive order is already best for this configuration).' : `, ${ratio.toFixed(2)}× faster in memory time than i-j-k.`);
+}
+['c-size', 'c-block', 'c-ways', 'c-n', 'c-tile', 'c-hit', 'c-pen'].forEach(id => $('#' + id).addEventListener('input', renderCache));
+
+/* ---------- SIMT UI ---------- */
+function renderCoalesce(){
+  const stride = +$('#s-stride').value, off = +$('#s-off').value;
+  $('#s-stride-o').textContent = `stride = ${stride}`;
+  $('#s-off-o').textContent = `offset = ${off}`;
+  const { lines, count } = coalesce(stride, off);
+  $('#s-threads').innerHTML = lines.map((l, t) => `<span style="background:hsl(${(l * 47 + 200) % 360} 55% 66%)" title="thread ${t}, line ${l}">${t}</span>`).join('');
+  const eff = 100 / count;
+  $('#s-stats').innerHTML =
+    stat(count, 'cache lines touched', count > 1 ? 'bad' : 'hl') + stat((count * 128) + ' B', 'bytes moved for 128 B used') + stat(eff.toFixed(1) + '%', 'bus efficiency', count > 1 ? 'bad' : 'hl');
+}
+function renderDiverge(){
+  const p = +$('#d-p').value, a = Math.max(1, +$('#d-a').value || 1), b = Math.max(1, +$('#d-b').value || 1);
+  $('#d-p-o').textContent = `${p} on A · ${32 - p} on B`;
+  const { time, util } = divergence(p, a, b);
+  const row = (label, active, skipped) => {
+    let cells = '';
+    for (let l = 0; l < 32; l++) cells += `<i class="${active(l) ? 'on' : ''}"></i>`;
+    return `<div class="fine" style="margin:0">${label}${skipped ? ' (not executed)' : ''}</div><div class="lanes ${skipped ? 'skip' : ''}">${cells}</div>`;
+  };
+  $('#d-lanes').innerHTML = row(`Path A · ${a} cycles`, l => l < p, p === 0) + row(`Path B · ${b} cycles`, l => l >= p, p === 32);
+  const div = p > 0 && p < 32;
+  $('#d-stats').innerHTML =
+    stat(time, 'warp cycles', div ? 'bad' : 'hl') + stat((util * 100).toFixed(0) + '%', 'lane utilisation', div ? 'bad' : 'hl') + stat(div ? 'serialised' : 'uniform', 'execution');
+}
+['s-stride', 's-off'].forEach(id => $('#' + id).addEventListener('input', renderCoalesce));
+['d-p', 'd-a', 'd-b'].forEach(id => $('#' + id).addEventListener('input', renderDiverge));
+
+/* ---------- Roofline UI ---------- */
+WL.forEach(w => { w.p = w.param ? w.param.val : 0; });
+$('#r-wl').innerHTML = WL.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+$('#r-wl').value = 'decode';
+const DEF = { 'cpu-fp32': 2, 'cpu-low': 8, 'cpu-bw': 0.4, 'gpu-fp32': 67, 'gpu-low': 989, 'gpu-bw': 3.35 };
+const num = id => { const v = parseFloat($('#' + id).value); return v > 0 ? v : DEF[id]; };
+function syncParam(){
+  const w = WL.find(x => x.id === $('#r-wl').value);
+  $('#r-pwrap').hidden = !w.param;
+  if (w.param){
+    const r = $('#r-param');
+    r.min = w.param.min; r.max = w.param.max; r.step = w.param.step; r.value = w.p;
+    $('#r-plabel').textContent = w.param.label;
+    $('#r-pout').textContent = w.param.show(w.p);
+  }
+}
+function renderRoof(){
+  const w = WL.find(x => x.id === $('#r-wl').value);
+  if (w.param){ w.p = +$('#r-param').value; $('#r-pout').textContent = w.param.show(w.p); }
+  const prec = $('#r-prec').value, b = prec === 'fp32' ? 4 : 2;
+  const dev = {
+    cpu: { name: 'CPU', color: 'var(--cpu)', peak: num(prec === 'fp32' ? 'cpu-fp32' : 'cpu-low'), bw: num('cpu-bw') },
+    gpu: { name: 'GPU', color: 'var(--accent)', peak: num(prec === 'fp32' ? 'gpu-fp32' : 'gpu-low'), bw: num('gpu-bw') },
+  };
+  const ai = w.ai(b, w.p);
+  for (const d of Object.values(dev)){ d.ridge = d.peak / d.bw; d.att = attain(d.peak, d.bw, ai); d.mem = ai < d.ridge; }
+  $('#r-stats').innerHTML =
+    stat(fmt(ai), 'FLOP/byte (selected workload)', 'hl') +
+    stat(fmt(dev.cpu.att) + ' TFLOP/s', `CPU, ${dev.cpu.mem ? 'memory-bound' : 'compute-bound'} (${(dev.cpu.att / dev.cpu.peak * 100).toFixed(0)}% of peak)`) +
+    stat(fmt(dev.gpu.att) + ' TFLOP/s', `GPU, ${dev.gpu.mem ? 'memory-bound' : 'compute-bound'} (${(dev.gpu.att / dev.gpu.peak * 100).toFixed(0)}% of peak)`, dev.gpu.mem ? 'bad' : '') +
+    stat(fmt(dev.cpu.ridge) + ' · ' + fmt(dev.gpu.ridge), 'ridge points, CPU · GPU (FLOP/byte)');
+
+  /* chart */
+  const W = 640, H = 380, ml = 58, mr = 16, mt = 14, mb = 46, pw = W - ml - mr, ph = H - mt - mb;
+  const xmin = 0.1, xmax = 10000, nx = 5;
+  const maxPeak = Math.max(dev.cpu.peak, dev.gpu.peak);
+  const ytop = Math.ceil(Math.log10(maxPeak * 1.2)), ybot = ytop - 6, ny = 6;
+  const X = v => ml + (Math.log10(Math.min(Math.max(v, xmin), xmax)) - Math.log10(xmin)) / nx * pw;
+  const Y = v => mt + ph - (Math.log10(Math.max(v, Math.pow(10, ybot))) - ybot) / ny * ph;
+  const lab = v => v >= 1000 ? (v / 1000) + 'k' : String(v);
+  let s = '';
+  for (let k = 0; k <= nx; k++){
+    const v = xmin * Math.pow(10, k), x = X(v);
+    s += `<line x1="${x}" y1="${mt}" x2="${x}" y2="${mt + ph}" stroke="var(--line)" stroke-width="1"/><text x="${x}" y="${mt + ph + 16}" text-anchor="middle">${lab(Number(v.toPrecision(3)))}</text>`;
+  }
+  for (let k = 0; k <= ny; k++){
+    const v = Math.pow(10, ybot + k), y = Y(v);
+    s += `<line x1="${ml}" y1="${y}" x2="${ml + pw}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${ml - 8}" y="${y + 4}" text-anchor="end">${lab(Number(v.toPrecision(3)))}</text>`;
+  }
+  s += `<text x="${ml + pw / 2}" y="${H - 6}" text-anchor="middle">Arithmetic intensity (FLOP/byte)</text>`;
+  s += `<text x="14" y="${mt + ph / 2}" text-anchor="middle" transform="rotate(-90 14 ${mt + ph / 2})">Attainable TFLOP/s</text>`;
+  for (const d of Object.values(dev)){
+    const pts = [[xmin, attain(d.peak, d.bw, xmin)]];
+    if (d.ridge > xmin && d.ridge < xmax) pts.push([d.ridge, d.peak]);
+    pts.push([xmax, attain(d.peak, d.bw, xmax)]);
+    s += `<polyline fill="none" stroke="${d.color}" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>`;
+    s += `<text class="dev" x="${ml + pw - 6}" y="${Y(d.peak) - 7}" text-anchor="end" style="fill:${d.color}">${d.name} peak ${fmt(d.peak)}</text>`;
+  }
+  const xa = X(ai);
+  s += `<line x1="${xa}" y1="${mt}" x2="${xa}" y2="${mt + ph}" stroke="var(--fg)" stroke-width="1" stroke-dasharray="4 4" opacity=".6"/>`;
+  s += `<text x="${Math.min(xa + 6, ml + pw - 90)}" y="${mt + 12}">AI = ${fmt(ai)}</text>`;
+  for (const d of Object.values(dev)) s += `<circle cx="${xa}" cy="${Y(d.att)}" r="5.5" fill="${d.color}" stroke="var(--surface)" stroke-width="2"/>`;
+  $('#r-chart').innerHTML = s;
+
+  /* table */
+  let rows = '';
+  for (const x of WL){
+    const a = x.ai(b, x.p);
+    const c = attain(dev.cpu.peak, dev.cpu.bw, a), g = attain(dev.gpu.peak, dev.gpu.bw, a);
+    const tag = (d, v) => `<span class="tag ${a < v.ridge ? 'mem' : 'cmp'}">${a < v.ridge ? 'memory-bound' : 'compute-bound'}</span>`;
+    const nm = x.param ? `${x.name} (${x.param.show(x.p)})` : x.name;
+    rows += `<tr class="${x === w ? 'sel' : ''}"><td>${nm}</td><td>${fmt(a)}</td><td>${fmt(c)}${tag('cpu', dev.cpu)}</td><td>${fmt(g)}${tag('gpu', dev.gpu)}</td><td>${(g / c).toFixed(1)}×</td></tr>`;
+  }
+  $('#r-table').innerHTML = `<table class="data"><thead><tr><th>Workload</th><th>FLOP/byte</th><th>CPU TFLOP/s</th><th>GPU TFLOP/s</th><th>GPU / CPU</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const bwRatio = dev.gpu.bw / dev.cpu.bw, spd = dev.gpu.att / dev.cpu.att;
+  $('#r-note').textContent = dev.gpu.mem
+    ? `Below the GPU ridge point (${fmt(dev.gpu.ridge)} FLOP/byte) this workload is limited by memory bandwidth: the GPU gain is ${spd.toFixed(1)}×, close to the bandwidth ratio of ${bwRatio.toFixed(1)}×, and extra FLOP/s would not help. Raise intensity by batching, fusing kernels or tiling.`
+    : `Above the ridge points this workload is compute-bound on the GPU, so peak throughput (and matrix-engine precision) sets performance. The GPU gain is ${spd.toFixed(1)}×.`;
+}
+$('#r-wl').addEventListener('change', () => { syncParam(); renderRoof(); });
+['r-param', 'r-prec', 'cpu-fp32', 'cpu-low', 'cpu-bw', 'gpu-fp32', 'gpu-low', 'gpu-bw'].forEach(id => $('#' + id).addEventListener('input', renderRoof));
+
+/* ---------- Self-check ---------- */
+const QS = [
+  { q: 'In a 5-stage pipeline with full forwarding, how many stall cycles occur when an instruction uses the result of the immediately preceding lw?',
+    o: ['0', '1', '2', '3'], a: 1,
+    e: 'Load data exists only at the end of MEM, so the consumer must enter EX one cycle later than normal. Scheduling an independent instruction between the two removes the stall.' },
+  { q: 'For row-major arrays, which loop order gives unit-stride access to both B[k][j] and C[i][j] in the inner loop of C = A·B?',
+    o: ['i-j-k', 'i-k-j', 'j-k-i', 'k-j-i'], a: 1,
+    e: 'With j innermost, B[k][j] and C[i][j] are consecutive in memory and A[i][k] is loop-invariant. i-j-k walks B down a column.' },
+  { q: 'AMAT with a 1-cycle hit time, 5% miss rate and 100-cycle miss penalty is:',
+    o: ['5 cycles', '6 cycles', '101 cycles', '1.05 cycles'], a: 1,
+    e: 'AMAT = 1 + 0.05 × 100 = 6 cycles. A modest miss rate dominates when the penalty is large.' },
+  { q: 'A warp of 32 threads each loads a float32 with a stride of 32 elements between neighbouring threads. With 128 B lines, how many lines are touched?',
+    o: ['1', '2', '8', '32'], a: 3,
+    e: 'Consecutive threads are 128 B apart, so every thread lands on a different line: 32 transactions for 128 useful bytes (about 3% bus efficiency).' },
+  { q: 'What happens when lanes of one warp take different sides of a branch?',
+    o: ['Only the majority path is executed', 'Both paths execute serially with inactive lanes masked', 'Each lane runs independently at full throughput', 'The compiler always converts the branch to a jump table'], a: 1,
+    e: 'SIMT hardware serialises the paths. Warp time is the sum of the path costs, and utilisation falls accordingly.' },
+  { q: 'What is the arithmetic intensity of y = Wx for an n×n FP16 matrix W (counting only the traffic of W)?',
+    o: ['0.25 FLOP/byte', '1 FLOP/byte', '2n/3 FLOP/byte', 'about 1000 FLOP/byte'], a: 1,
+    e: '2n² FLOPs over 2n² bytes is 1 FLOP/byte. Batch-1 LLM decoding is therefore bandwidth-bound; batching B requests raises intensity to about 2B/b.' },
+  { q: 'A device has 989 TFLOP/s peak and 3.35 TB/s bandwidth. Its roofline ridge point is closest to:',
+    o: ['3 FLOP/byte', '30 FLOP/byte', '295 FLOP/byte', '2950 FLOP/byte'], a: 2,
+    e: '989 / 3.35 ≈ 295 FLOP/byte. Kernels below this intensity are memory-bound on the device.' },
+];
+let answered = 0, correct = 0;
+function renderQuiz(){
+  answered = 0; correct = 0;
+  $('#q-list').innerHTML = QS.map((q, i) =>
+    `<fieldset class="q" id="q${i}"><legend>${i + 1}. ${q.q}</legend>` +
+    q.o.map((t, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${t}</span></label>`).join('') +
+    `<p class="exp" hidden>${q.e}</p></fieldset>`).join('');
+  $('#q-score').textContent = `Score: 0 / ${QS.length} answered 0`;
+  updateScore();
+  QS.forEach((q, i) => {
+    $('#q' + i).addEventListener('change', e => {
+      const f = $('#q' + i), pick = +e.target.value;
+      const labels = f.querySelectorAll('.opt');
+      labels[q.a].classList.add('right');
+      if (pick !== q.a) labels[pick].classList.add('wrong'); else correct++;
+      f.querySelectorAll('input').forEach(inp => { inp.disabled = true; });
+      f.querySelector('.exp').hidden = false;
+      answered++; updateScore();
+    });
+  });
+}
+function updateScore(){ $('#q-score').textContent = `Score: ${correct} / ${QS.length} · answered ${answered}`; }
+$('#q-reset').addEventListener('click', renderQuiz);
+
+/* ---------- init ---------- */
+renderPipe(); renderCache(); renderCoalesce(); renderDiverge(); syncParam(); renderRoof(); renderQuiz();
+showTab(location.hash.slice(1));
+</script>
+
+</body></html>
